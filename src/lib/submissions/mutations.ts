@@ -68,9 +68,9 @@ export async function myContributorStats(collectorId: number): Promise<Contribut
   return (data as ContributorStats) ?? null;
 }
 
-export async function submitSet(p: { name: string; year: number; sport?: string; manufacturer?: string | null; notes?: string | null }): Promise<number> {
+export async function submitSet(p: { name: string; year: number; sport: string; manufacturer?: string | null; notes?: string | null }): Promise<number> {
   const { data, error } = await createClient().rpc("submit_set_submission", {
-    p_name: p.name, p_year: p.year, p_sport: p.sport ?? "Baseball",
+    p_name: p.name, p_year: p.year, p_sport: p.sport,
     p_manufacturer: p.manufacturer ?? null, p_description: null, p_notes: p.notes ?? null,
   });
   if (error) throw error;

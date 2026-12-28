@@ -8,9 +8,9 @@ import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { addCard, type AddState } from "@/app/collection/actions";
 import { clearCachedRows, emitCollectionChanged } from "@/lib/collection/collection-cache";
-import { loadLocations } from "@/lib/collection/load-index";
+import { loadAgencies, loadLocations } from "@/lib/collection/load-index";
 import { createLocation } from "@/lib/collection/mutations";
-import type { LocationRow } from "@/lib/collection/index-types";
+import type { AgencyRow, LocationRow } from "@/lib/collection/index-types";
 
 function Submit() {
   const { pending } = useFormStatus();
@@ -27,6 +27,7 @@ export function AddCardButton({ cardId }: { cardId: number }) {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [locations, setLocations] = useState<LocationRow[]>([]);
+  const [agencies, setAgencies] = useState<AgencyRow[]>([]);
   const [collectorId, setCollectorId] = useState<number | null>(null);
   const [li, setLi] = useState("");           // selected location id (controlled)
   const [newLoc, setNewLoc] = useState<string | null>(null); // inline-create input
@@ -42,6 +43,7 @@ export function AddCardButton({ cardId }: { cardId: number }) {
   useEffect(() => {
     if (!authed) return;
     loadLocations().then(setLocations).catch(() => {});
+    loadAgencies().then(setAgencies).catch(() => {});
     createClient().from("profiles").select("collector_id").maybeSingle()
       .then(({ data }) => setCollectorId((data as { collector_id?: number } | null)?.collector_id ?? null));
   }, [authed]);
@@ -95,9 +97,18 @@ export function AddCardButton({ cardId }: { cardId: number }) {
       <input type="hidden" name="card_id" value={cardId} />
       <div className="grid grid-cols-2 gap-3">
         <Field name="serial_number" label="Serial #" inputMode="numeric" />
-        <Field name="grade" label="Grade" inputMode="decimal" />
+        <Field name="random_code" label="Code" placeholder="Automatic" />
         <Field name="purchase_price" label="Paid ($)" inputMode="decimal" />
         <Field name="estimated_value" label="Est. value ($)" inputMode="decimal" />
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs text-muted">Grading agency</span>
+          <select name="grading_agency" defaultValue="" className="h-11 w-full min-w-0 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none focus:border-brand">
+            <option value="">Not graded</option>
+            {agencies.map((a) => <option key={a.grading_agency_id} value={a.grading_agency_id}>{a.abbreviation}</option>)}
+          </select>
+        </label>
+        <Field name="grade" label="Grade" inputMode="decimal" />
+        <Field name="grade_id" label="Grading ID (cert #)" inputMode="numeric" pattern="[0-9]*" title="Digits only" className="col-span-2" />
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-xs text-muted">Location</span>
@@ -125,18 +136,21 @@ export function AddCardButton({ cardId }: { cardId: number }) {
         <span className="text-xs text-muted">Notes</span>
         <input name="notes" className="h-11 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none focus:border-brand" />
       </label>
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input type="checkbox" name="aftermarket_autograph" className="accent-[var(--color-brand)]" /> Aftermarket autograph
+      </label>
       {state.error ? <p className="text-sm text-gold">{state.error}</p> : null}
       <Submit />
     </form>
   );
 }
 
-function Field({ name, label, inputMode }: { name: string; label: string; inputMode?: "numeric" | "decimal" }) {
+function Field({ name, label, inputMode, placeholder, className, pattern, title }: { name: string; label: string; inputMode?: "numeric" | "decimal"; placeholder?: string; className?: string; pattern?: string; title?: string }) {
   return (
-    <label className="flex flex-col gap-1">
+    <label className={`flex min-w-0 flex-col gap-1 ${className ?? ""}`}>
       <span className="text-xs text-muted">{label}</span>
-      <input name={name} inputMode={inputMode}
-        className="h-11 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none focus:border-brand" />
+      <input name={name} inputMode={inputMode} placeholder={placeholder} pattern={pattern} title={title}
+        className="h-11 w-full min-w-0 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none focus:border-brand" />
     </label>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { LeagueSelect } from "./catalog-selects";
 import { updateTeam } from "@/lib/admin/mutations";
 
 interface TeamRow { team_id: number; name: string | null; city: string | null; mascot: string | null; abbreviation: string | null; organization_id: number | null; primary_color: string | null; secondary_color: string | null; slug: string; card_count: number | null }
@@ -41,6 +42,7 @@ export function TeamEditor({ teamId, onChanged }: { teamId: number; onChanged?: 
         <Field label="Name"><input value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} className={inp} /></Field>
         <Field label="Mascot"><input value={f.mascot ?? ""} onChange={(e) => set("mascot", e.target.value)} className={inp} /></Field>
         <Field label="Abbreviation"><input value={f.abbreviation ?? ""} onChange={(e) => set("abbreviation", e.target.value)} className={inp} /></Field>
+        <Field label="Sport / league" className="col-span-2"><LeagueSelect value={f.organization_id != null ? String(f.organization_id) : ""} onChange={(v) => setF((p) => ({ ...p, organization_id: v ? Number(v) : null }))} className={inp} /></Field>
         <Field label="Primary color"><input value={f.primary_color ?? ""} onChange={(e) => set("primary_color", e.target.value)} placeholder="#RRGGBB" className={inp} /></Field>
         <Field label="Secondary color"><input value={f.secondary_color ?? ""} onChange={(e) => set("secondary_color", e.target.value)} placeholder="#RRGGBB" className={inp} /></Field>
       </div>
@@ -50,7 +52,7 @@ export function TeamEditor({ teamId, onChanged }: { teamId: number; onChanged?: 
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="flex flex-col gap-1"><span className="text-xs text-muted">{label}</span>{children}</label>;
+function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  return <label className={`flex flex-col gap-1 ${className ?? ""}`}><span className="text-xs text-muted">{label}</span>{children}</label>;
 }
 const inp = "h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none focus:border-brand";

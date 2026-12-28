@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { EntitySearch } from "./entity-search";
+import { ColorSelect } from "./catalog-selects";
+import { createClient } from "@/lib/supabase/client";
 import { deleteCard, removeCatalogImageObject, setCardImages, uploadCatalogImage, upsertCard } from "@/lib/admin/mutations";
 import type { Card } from "@/lib/catalog/types";
 
@@ -21,6 +23,11 @@ export function CardEditor({ card, seriesId, onClose, onSaved }: {
   const [relic, setRelic] = useState(!!card?.is_relic);
   const [sp, setSp] = useState(!!card?.is_short_print);
   const [printRun, setPrintRun] = useState(card?.print_run != null ? String(card.print_run) : "");
+  const [sortOrder, setSortOrder] = useState(card?.sort_order != null ? String(card.sort_order) : "");
+  const [color, setColor] = useState("");
+  // The card payload has the color's name but not its id, so read the id before
+  // allowing a save: saving writes every column and would otherwise erase it.
+  const [ready, setReady] = useState(!card);
   const [notes, setNotes] = useState(card?.notes ?? "");
   const [players, setPlayers] = useState<PlayerLink[]>(
     (card?.players ?? []).filter((p) => p.team).map((p) => ({ player_id: p.player_id, team_id: p.team!.team_id, label: `${[p.first_name, p.last_name].filter(Boolean).join(" ")} (${p.team!.abbreviation ?? ""})` })),
@@ -30,6 +37,18 @@ export function CardEditor({ card, seriesId, onClose, onSaved }: {
   const [backUrl, setBackUrl] = useState<string | null>(card?.back_image_path ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const cardId = card?.card_id;
+  useEffect(() => {
+    if (cardId == null) return;
+    let live = true;
+    createClient().from("card").select("color_id").eq("card_id", cardId).single().then(({ data, error }) => {
+      if (!live) return;
+      if (error) { setErr(`Couldn't load this card's color, so saving is off: ${error.message}`); return; }
+      setColor(data.color_id != null ? String(data.color_id) : ""); setReady(true);
+    });
+    return () => { live = false; };
+  }, [cardId]);
 
   function addLink(player: PickedPlayer, teamId: number, teamAbbr: string | null) {
     setPlayers((ps) => [...ps, { player_id: player.player_id, team_id: teamId, label: `${player.name} (${teamAbbr ?? ""})` }]);
@@ -42,7 +61,7 @@ export function CardEditor({ card, seriesId, onClose, onSaved }: {
       await upsertCard({
         card_id: card?.card_id ?? null, series_id: seriesId, card_number: num.trim() || null,
         is_rookie: rookie, is_autograph: auto, is_relic: relic, is_short_print: sp,
-        print_run: numOrNull(printRun), notes: notes.trim() || null,
+        print_run: numOrNull(printRun), color_id: color ? Number(color) : null, sort_order: numOrNull(sortOrder), notes: notes.trim() || null,
         players: players.map((p) => ({ player_id: p.player_id, team_id: p.team_id })),
       });
       onSaved();
@@ -67,6 +86,8 @@ export function CardEditor({ card, seriesId, onClose, onSaved }: {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Card #"><input value={num} onChange={(e) => setNum(e.target.value)} className={inp} /></Field>
             <Field label="Print run"><input value={printRun} inputMode="numeric" onChange={(e) => setPrintRun(e.target.value)} className={inp} /></Field>
+            <Field label="Color"><ColorSelect value={color} onChange={setColor} className={inp} /></Field>
+            <Field label="Sort order"><input value={sortOrder} inputMode="numeric" onChange={(e) => setSortOrder(e.target.value)} className={inp} /></Field>
           </div>
           <div className="mt-3 flex flex-wrap gap-3 text-sm text-ink">
             <Chk v={rookie} set={setRookie} label="Rookie" />
@@ -126,7 +147,7 @@ export function CardEditor({ card, seriesId, onClose, onSaved }: {
 
         <div className="flex items-center justify-between border-t border-white/5 p-4">
           {card ? <button onClick={remove} disabled={busy} className="rounded-xl border border-white/10 px-3 py-2 text-sm text-muted hover:text-gold">Delete card</button> : <span />}
-          <button onClick={save} disabled={busy} className="rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : "Save"}</button>
+          <button onClick={save} disabled={busy || !ready} className="rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : "Save"}</button>
         </div>
       </div>
     </div>
@@ -189,4 +210,4 @@ function Field({ label, children, className }: { label: string; children: React.
 function Chk({ v, set, label }: { v: boolean; set: (b: boolean) => void; label: string }) {
   return <label className="flex items-center gap-1.5"><input type="checkbox" checked={v} onChange={(e) => set(e.target.checked)} className="accent-[var(--color-brand)]" /> {label}</label>;
 }
-const inp = "h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none focus:border-brand";
+const inp = "h-11 w-full min-w-0 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none focus:border-brand";

@@ -111,6 +111,7 @@ export function CardDetailModal() {
         <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
           {serial ? <Meta k="Serial" v={serial} /> : null}
           {grade ? <Meta k="Grade" v={grade} /> : null}
+          {!publicMode && row.gid != null ? <Meta k="Grading ID" v={String(row.gid)} /> : null}
           {/* owner-only financial / physical fields */}
           {!publicMode && row.pp ? <Meta k="Paid" v={money(row.pp)} /> : null}
           {!publicMode && cardValue(row, "estimated") != null ? <Meta k="Est. value" v={money(cardValue(row, "estimated")!)} /> : null}

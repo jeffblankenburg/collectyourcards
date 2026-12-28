@@ -32,7 +32,8 @@ begin
       declare s record; nid int;
       begin
         select * into s from public.set_submissions where submission_id = p_submission_id;
-        nid := public.admin_create_set(s.proposed_name, s.proposed_year, null, null);
+        nid := public.admin_create_set(s.proposed_name, s.proposed_year, null,
+          (select m.manufacturer_id from public.manufacturer m where lower(m.name) = lower(trim(s.proposed_manufacturer)) limit 1));
         update public.set_submissions set created_set_id = nid where submission_id = p_submission_id;
         v_result := jsonb_build_object('created_set_id', nid);
       end;
@@ -126,7 +127,8 @@ begin
   perform public.assert_admin();
   return query
     select 'set'::text, s.submission_id, s.user_id,
-           s.proposed_name || ' (' || s.proposed_year || ')', s.submission_notes, s.created_at
+           s.proposed_name || ' (' || s.proposed_year || ')'
+             || coalesce(' · ' || nullif(trim(s.proposed_sport), ''), '') || coalesce(' · ' || nullif(trim(s.proposed_manufacturer), ''), ''), s.submission_notes, s.created_at
       from public.set_submissions s where s.status = 'pending'
     union all
     select 'card_edit', s.submission_id, s.user_id,

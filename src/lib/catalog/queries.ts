@@ -75,7 +75,7 @@ export async function setsIndex(): Promise<SetIndexRow[]> {
 export async function getSetBySlug(slug: string) {
   const { data } = await sbPublic
     .from("set")
-    .select("set_id, name, year, slug, card_count, series_count")
+    .select("set_id, name, year, slug, card_count, series_count, organization_id, manufacturer_id, is_complete")
     .eq("slug", slug)
     .maybeSingle();
   return data;
@@ -94,7 +94,7 @@ export async function listSeriesForSet(setId: number) {
 export async function getSeriesBySlug(slug: string) {
   const { data } = await sbPublic
     .from("series")
-    .select("series_id, name, slug, card_count, is_base, print_run_display, set_id, set:set_id(set_id, name, year, slug)")
+    .select("series_id, name, slug, card_count, is_base, print_run_display, print_run, min_print_run, max_print_run, production_code, color_id, parallel_of_series_id, set_id, set:set_id(set_id, name, year, slug)")
     .eq("slug", slug)
     .maybeSingle();
   return data;
