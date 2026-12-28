@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSetBySlug, listSeriesForSet } from "@/lib/catalog/queries";
 import { NewSeriesForm } from "@/components/admin/new-series-form";
+import { EditSetButton } from "@/components/admin/set-form";
 
 export const instant = false;
 
@@ -19,7 +20,9 @@ export default async function AdminSetDetail({ params }: { params: Promise<{ slu
         <span className="text-sm text-muted">{set.year ?? "—"} · {series.length} series</span>
       </div>
 
-      <div className="mt-4"><NewSeriesForm setId={set.set_id} /></div>
+      <div className="mt-2"><EditSetButton key={set.set_id} set={set} /></div>
+
+      <div className="mt-4"><NewSeriesForm setId={set.set_id} siblings={series.map((s) => ({ series_id: s.series_id, name: s.name }))} /></div>
 
       <div className="mt-4 flex flex-col divide-y divide-white/5 overflow-hidden rounded-xl border border-white/5">
         {series.map((se) => (

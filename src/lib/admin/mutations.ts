@@ -53,33 +53,43 @@ function withRefresh<T>(pr: Promise<T>): Promise<T> {
   return pr.then((v) => { scheduleSearchRefresh(); return v; });
 }
 
-export const createSet = (p: { name: string; year: number | null; organization_id: number | null; manufacturer_id: number | null }) =>
-  rpc<number>("admin_create_set", { p_name: p.name, p_year: p.year, p_organization_id: p.organization_id, p_manufacturer_id: p.manufacturer_id });
-
-export const createSeries = (p: {
-  name: string; set_id: number; color_id?: number | null; is_base?: boolean;
-  parallel_of_series_id?: number | null; print_run?: number | null; print_run_display?: string | null; card_count?: number;
-}) => rpc<number>("admin_create_series", {
-  p_name: p.name, p_set_id: p.set_id, p_color_id: p.color_id ?? null, p_is_base: p.is_base ?? false,
-  p_parallel_of_series_id: p.parallel_of_series_id ?? null, p_print_run: p.print_run ?? null,
-  p_print_run_display: p.print_run_display ?? null, p_card_count: p.card_count ?? 0,
+// The update RPCs overwrite every column they take, so the inputs below are
+// required (nullable, not optional): leaving one out would silently erase it.
+export interface SetInput { name: string; year: number | null; organization_id: number | null; manufacturer_id: number | null; is_complete: boolean }
+export interface SeriesInput {
+  name: string; color_id: number | null; is_base: boolean; parallel_of_series_id: number | null;
+  print_run: number | null; min_print_run: number | null; max_print_run: number | null; print_run_display: string | null;
+  production_code: string | null; card_count: number; // card_count = the PUBLISHED checklist size
+}
+const setArgs = (p: SetInput) => ({
+  p_name: p.name, p_year: p.year, p_organization_id: p.organization_id, p_manufacturer_id: p.manufacturer_id, p_is_complete: p.is_complete,
 });
+const seriesArgs = (p: SeriesInput) => ({
+  p_name: p.name, p_color_id: p.color_id, p_is_base: p.is_base, p_parallel_of_series_id: p.parallel_of_series_id,
+  p_print_run: p.print_run, p_min_print_run: p.min_print_run, p_max_print_run: p.max_print_run,
+  p_print_run_display: p.print_run_display, p_production_code: p.production_code, p_card_count: p.card_count,
+});
+
+export const createSet = (p: SetInput) => rpc<number>("admin_create_set", setArgs(p));
+
+export const createSeries = (p: SeriesInput & { set_id: number }) =>
+  rpc<number>("admin_create_series", { p_set_id: p.set_id, ...seriesArgs(p) });
 
 export const createPlayer = (p: { first?: string; last?: string; nick?: string; is_hof?: boolean; team_id?: number }) =>
   rpc<number>("admin_create_player", { p_first_name: p.first ?? null, p_last_name: p.last ?? null, p_nick_name: p.nick ?? null, p_is_hof: p.is_hof ?? false, p_team_id: p.team_id ?? null });
 
-export const createTeam = (p: { name: string; abbreviation?: string; organization_id?: number | null; city?: string; primary_color?: string; secondary_color?: string }) =>
-  rpc<number>("admin_create_team", { p_name: p.name, p_abbreviation: p.abbreviation ?? null, p_organization_id: p.organization_id ?? null, p_city: p.city ?? null, p_primary_color: p.primary_color ?? null, p_secondary_color: p.secondary_color ?? null });
+export const createTeam = (p: { name: string; abbreviation?: string; organization_id: number | null; city?: string; primary_color?: string; secondary_color?: string }) =>
+  rpc<number>("admin_create_team", { p_name: p.name, p_abbreviation: p.abbreviation ?? null, p_organization_id: p.organization_id, p_city: p.city ?? null, p_primary_color: p.primary_color ?? null, p_secondary_color: p.secondary_color ?? null });
 
 export const upsertCard = (p: {
   card_id?: number | null; series_id: number; card_number?: string | null;
   is_rookie?: boolean; is_autograph?: boolean; is_relic?: boolean; is_short_print?: boolean;
-  print_run?: number | null; color_id?: number | null; sort_order?: number | null; notes?: string | null;
+  print_run: number | null; color_id: number | null; sort_order: number | null; notes: string | null;
   players?: { player_id: number; team_id: number }[];
 }) => withRefresh(rpc<number>("admin_upsert_card", {
   p_card_id: p.card_id ?? null, p_series_id: p.series_id, p_card_number: p.card_number ?? null,
   p_is_rookie: p.is_rookie ?? false, p_is_autograph: p.is_autograph ?? false, p_is_relic: p.is_relic ?? false, p_is_short_print: p.is_short_print ?? false,
-  p_print_run: p.print_run ?? null, p_color_id: p.color_id ?? null, p_sort_order: p.sort_order ?? null, p_notes: p.notes ?? null,
+  p_print_run: p.print_run, p_color_id: p.color_id, p_sort_order: p.sort_order, p_notes: p.notes,
   p_players: p.players ?? [],
 }));
 
@@ -93,11 +103,20 @@ export const updatePlayer = (id: number, p: { first?: string; last?: string; nic
 export const updateTeam = (id: number, p: { name: string; abbreviation?: string; organization_id?: number | null; city?: string; mascot?: string; primary_color?: string; secondary_color?: string }) =>
   withRefresh(rpc<number>("admin_update_team", { p_team_id: id, p_name: p.name, p_abbreviation: p.abbreviation ?? null, p_organization_id: p.organization_id ?? null, p_city: p.city ?? null, p_mascot: p.mascot ?? null, p_primary_color: p.primary_color ?? null, p_secondary_color: p.secondary_color ?? null }));
 
-export const updateSet = (id: number, p: { name: string; year: number | null; organization_id?: number | null; manufacturer_id?: number | null }) =>
-  withRefresh(rpc<number>("admin_update_set", { p_set_id: id, p_name: p.name, p_year: p.year, p_organization_id: p.organization_id ?? null, p_manufacturer_id: p.manufacturer_id ?? null }));
+export const updateSet = (id: number, p: SetInput) =>
+  withRefresh(rpc<number>("admin_update_set", { p_set_id: id, ...setArgs(p) }));
 
-export const updateSeries = (id: number, p: { name: string; color_id?: number | null; is_base?: boolean; parallel_of_series_id?: number | null; print_run?: number | null; print_run_display?: string | null; card_count?: number | null }) =>
-  withRefresh(rpc<number>("admin_update_series", { p_series_id: id, p_name: p.name, p_color_id: p.color_id ?? null, p_is_base: p.is_base ?? false, p_parallel_of_series_id: p.parallel_of_series_id ?? null, p_print_run: p.print_run ?? null, p_min_print_run: null, p_max_print_run: null, p_print_run_display: p.print_run_display ?? null, p_production_code: null, p_card_count: p.card_count ?? null }));
+export const updateSeries = (id: number, p: SeriesInput) =>
+  withRefresh(rpc<number>("admin_update_series", { p_series_id: id, ...seriesArgs(p) }));
+
+// A save can change the slug (rename), so forms look it up to route to the right page.
+async function slugOf(table: "set" | "series", id: number): Promise<string> {
+  const { data, error } = await createClient().from(table).select("slug").eq(`${table}_id`, id).single();
+  if (error) throw error;
+  return (data as { slug: string }).slug;
+}
+export const setSlug = (id: number) => slugOf("set", id);
+export const seriesSlug = (id: number) => slugOf("series", id);
 
 export const mergePlayer = (keepId: number, dupId: number) => withRefresh(rpc<void>("admin_merge_player", { p_keep: keepId, p_dup: dupId }));
 export const deleteCard = (cardId: number) => withRefresh(rpc<void>("admin_delete_card", { p_card_id: cardId }));

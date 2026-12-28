@@ -4,7 +4,14 @@
 -- `authenticated` (the gate authorizes). Re-apply via `npm run db:app`.
 
 -- ── SET ─────────────────────────────────────────────────────────────────────
-create or replace function public.admin_create_set(p_name text, p_year int, p_organization_id int, p_manufacturer_id int)
+-- The original signatures lacked p_is_complete. Drop them first: a second overload
+-- would make PostgREST's named-argument calls ambiguous. Callers that omit
+-- p_is_complete still resolve here through its default.
+drop function if exists public.admin_create_set(text,int,int,int);
+drop function if exists public.admin_update_set(int,text,int,int,int);
+
+create or replace function public.admin_create_set(
+  p_name text, p_year int, p_organization_id int, p_manufacturer_id int, p_is_complete boolean default false)
 returns int language plpgsql security definer set search_path = public as $$
 declare v_id int;
 begin
@@ -12,25 +19,36 @@ begin
   if coalesce(trim(p_name),'') = '' then raise exception 'set name required' using errcode='22023'; end if;
   insert into public.set(name, year, organization_id, manufacturer_id, slug, card_count, series_count, is_complete, created)
   values (trim(p_name), p_year, p_organization_id, p_manufacturer_id,
-          public.unique_slug(coalesce(p_year::text,'')||' '||p_name,'public.set','set_id'), 0, 0, false, now())
+          public.unique_slug(coalesce(p_year::text,'')||' '||p_name,'public.set','set_id'), 0, 0, coalesce(p_is_complete,false), now())
   returning set_id into v_id;
-  perform public.log_admin('create','set',v_id::text,null,jsonb_build_object('name',p_name,'year',p_year));
+  perform public.log_admin('create','set',v_id::text,null,jsonb_build_object('name',p_name,'year',p_year,
+    'organization_id',p_organization_id,'manufacturer_id',p_manufacturer_id,'is_complete',coalesce(p_is_complete,false)));
   return v_id;
 end; $$;
-grant execute on function public.admin_create_set(text,int,int,int) to authenticated;
+grant execute on function public.admin_create_set(text,int,int,int,boolean) to authenticated;
 
-create or replace function public.admin_update_set(p_set_id int, p_name text, p_year int, p_organization_id int, p_manufacturer_id int)
+-- The slug (public URL) only changes when the name or year does, so filling in a
+-- league or publisher never breaks a link. p_is_complete null = leave as is.
+create or replace function public.admin_update_set(
+  p_set_id int, p_name text, p_year int, p_organization_id int, p_manufacturer_id int, p_is_complete boolean default null)
 returns int language plpgsql security definer set search_path = public as $$
+declare cur public.set%rowtype;
 begin
   perform public.assert_admin();
-  update public.set set name=trim(p_name), year=p_year, organization_id=p_organization_id, manufacturer_id=p_manufacturer_id,
-    slug=public.unique_slug(coalesce(p_year::text,'')||' '||p_name,'public.set','set_id', p_set_id)
-  where set_id=p_set_id;
+  if coalesce(trim(p_name),'') = '' then raise exception 'set name required' using errcode='22023'; end if;
+  select * into cur from public.set where set_id=p_set_id for update;
   if not found then raise exception 'set % not found', p_set_id using errcode='P0002'; end if;
-  perform public.log_admin('update','set',p_set_id::text,null,jsonb_build_object('name',p_name));
+  update public.set set name=trim(p_name), year=p_year, organization_id=p_organization_id, manufacturer_id=p_manufacturer_id,
+    is_complete=coalesce(p_is_complete, is_complete),
+    slug=case when trim(p_name) is not distinct from trim(cur.name) and p_year is not distinct from cur.year then cur.slug
+         else public.unique_slug(coalesce(p_year::text,'')||' '||p_name,'public.set','set_id', p_set_id) end
+  where set_id=p_set_id;
+  perform public.log_admin('update','set',p_set_id::text,
+    jsonb_build_object('name',cur.name,'year',cur.year,'organization_id',cur.organization_id,'manufacturer_id',cur.manufacturer_id,'is_complete',cur.is_complete),
+    jsonb_build_object('name',p_name,'year',p_year,'organization_id',p_organization_id,'manufacturer_id',p_manufacturer_id,'is_complete',coalesce(p_is_complete,cur.is_complete)));
   return p_set_id;
 end; $$;
-grant execute on function public.admin_update_set(int,text,int,int,int) to authenticated;
+grant execute on function public.admin_update_set(int,text,int,int,int,boolean) to authenticated;
 
 -- ── SERIES ───────────────────────────────────────────────────────────────────
 create or replace function public.admin_create_series(
@@ -62,16 +80,26 @@ create or replace function public.admin_update_series(
   p_min_print_run int default null, p_max_print_run int default null,
   p_print_run_display text default null, p_production_code text default null, p_card_count int default null)
 returns bigint language plpgsql security definer set search_path = public as $$
+declare cur public.series%rowtype; v_base text;
 begin
   perform public.assert_admin();
+  if coalesce(trim(p_name),'')='' then raise exception 'series name required' using errcode='22023'; end if;
+  select * into cur from public.series where series_id=p_series_id for update;
+  if not found then raise exception 'series % not found', p_series_id using errcode='P0002'; end if;
+  if p_parallel_of_series_id = p_series_id then raise exception 'a series cannot be a parallel of itself' using errcode='22023'; end if;
+  select coalesce(s.year::text,'')||' '||coalesce(s.name,'')||' '||p_name into v_base from public.set s where s.set_id=cur.set_id;
+  -- The slug (public URL) only changes on a rename.
   update public.series set name=trim(p_name), color_id=p_color_id, is_base=p_is_base,
     parallel_of_series_id=p_parallel_of_series_id, print_run=p_print_run, min_print_run=p_min_print_run,
     max_print_run=p_max_print_run, print_run_display=p_print_run_display, production_code=p_production_code,
     card_count=coalesce(p_card_count, card_count),
-    slug=public.unique_slug(name,'public.series','series_id', p_series_id)
+    slug=case when trim(p_name) is not distinct from trim(cur.name) then cur.slug
+         else public.unique_slug(coalesce(v_base,p_name),'public.series','series_id', p_series_id) end
   where series_id=p_series_id;
-  if not found then raise exception 'series % not found', p_series_id using errcode='P0002'; end if;
-  perform public.log_admin('update','series',p_series_id::text,null,jsonb_build_object('name',p_name));
+  perform public.log_admin('update','series',p_series_id::text,
+    to_jsonb(cur) - 'created', jsonb_build_object('name',p_name,'color_id',p_color_id,'is_base',p_is_base,
+      'parallel_of_series_id',p_parallel_of_series_id,'print_run',p_print_run,'min_print_run',p_min_print_run,'max_print_run',p_max_print_run,
+      'print_run_display',p_print_run_display,'production_code',p_production_code,'card_count',coalesce(p_card_count,cur.card_count)));
   return p_series_id;
 end; $$;
 grant execute on function public.admin_update_series(bigint,text,int,boolean,bigint,int,int,int,text,text,int) to authenticated;

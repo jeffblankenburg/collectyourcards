@@ -8,6 +8,7 @@ const TYPE_LABEL: Record<string, string> = {
   set: "New set", card_edit: "Card edit", team_edit: "Team edit",
   player_edit: "Player edit", series: "New series", card: "New card",
 };
+const SPORTS = ["Baseball", "Basketball", "Football", "Hockey", "Soccer", "Other"];
 const STATUS_TONE: Record<string, string> = {
   pending: "bg-white/10 text-muted", approved: "bg-brand/20 text-brand", rejected: "bg-gold/20 text-gold",
 };
@@ -17,6 +18,7 @@ export function MySubmissionsShell({ collectorId }: { collectorId: number }) {
   const [stats, setStats] = useState<ContributorStats | null>(null);
   const [proposing, setProposing] = useState(false);
   const [name, setName] = useState(""); const [year, setYear] = useState("");
+  const [sport, setSport] = useState(""); const [publisher, setPublisher] = useState("");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
 
   async function load() {
@@ -26,9 +28,9 @@ export function MySubmissionsShell({ collectorId }: { collectorId: number }) {
   useEffect(() => { load().catch((e) => { setErr(e.message); setSubs([]); }); }, [collectorId]);
 
   async function propose() {
-    if (!name.trim() || !year.trim()) return;
+    if (!name.trim() || !year.trim() || !sport) return;
     setBusy(true); setErr(null);
-    try { await submitSet({ name: name.trim(), year: Number(year) }); setName(""); setYear(""); setProposing(false); await load(); }
+    try { await submitSet({ name: name.trim(), year: Number(year), sport, manufacturer: publisher.trim() || null }); setName(""); setYear(""); setSport(""); setPublisher(""); setProposing(false); await load(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
@@ -50,7 +52,12 @@ export function MySubmissionsShell({ collectorId }: { collectorId: number }) {
         <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Set name (e.g. 2026 Topps Chrome)" className="h-10 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none" />
           <input value={year} onChange={(e) => setYear(e.target.value)} placeholder="Year" inputMode="numeric" className="h-10 w-20 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none" />
-          <button onClick={propose} disabled={busy || !name.trim() || !year.trim()} className="h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">Submit</button>
+          <select value={sport} onChange={(e) => setSport(e.target.value)} aria-label="Sport" className="h-10 min-w-32 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none">
+            <option value="">Sport…</option>
+            {SPORTS.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <input value={publisher} onChange={(e) => setPublisher(e.target.value)} placeholder="Publisher (e.g. Topps)" className="h-10 min-w-32 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-ink outline-none" />
+          <button onClick={propose} disabled={busy || !name.trim() || !year.trim() || !sport} className="h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">Submit</button>
           <button onClick={() => setProposing(false)} className="h-10 rounded-lg border border-white/10 px-3 text-sm text-muted">Cancel</button>
         </div>
       ) : (

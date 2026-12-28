@@ -6,7 +6,8 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'card','card_player_team','player','player_team','team','series','set','color','grading_agency'
+    'card','card_player_team','player','player_team','team','series','set','color','grading_agency',
+    'organization','manufacturer'   -- names behind a set's league / publisher
   ] loop
     execute format('drop policy if exists p_read_all on public.%I', t);
     execute format('create policy p_read_all on public.%I for select to anon, authenticated using (true)', t);

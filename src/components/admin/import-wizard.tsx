@@ -1,5 +1,6 @@
 "use client";
 
+import { LeagueSelect, PublisherSelect } from "./catalog-selects";
 import { useMemo, useState } from "react";
 import { parseText, parseXlsx, type ParsedRow } from "@/lib/admin/parse";
 import {
@@ -124,13 +125,17 @@ function InlineCreate({ onCreated, setErr }: { onCreated: (t: SeriesTarget) => v
   const [setName, setSetName] = useState("");
   const [year, setYear] = useState("");
   const [seriesName, setSeriesName] = useState("");
+  const [org, setOrg] = useState("");
+  const [mfr, setMfr] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function go() {
     setBusy(true); setErr(null);
     try {
-      const setId = await createSet({ name: setName.trim(), year: year ? Number(year) : null, organization_id: null, manufacturer_id: null });
-      const seriesId = await createSeries({ name: seriesName.trim() || setName.trim(), set_id: setId, is_base: true });
+      const setId = await createSet({ name: setName.trim(), year: year ? Number(year) : null, organization_id: org ? Number(org) : null, manufacturer_id: mfr ? Number(mfr) : null, is_complete: false });
+      const seriesId = await createSeries({ name: seriesName.trim() || setName.trim(), set_id: setId, is_base: true,
+        color_id: null, parallel_of_series_id: null, production_code: null, card_count: 0,
+        print_run: null, min_print_run: null, max_print_run: null, print_run_display: null });
       onCreated({ series_id: seriesId, name: seriesName || setName, set_name: setName });
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
@@ -140,6 +145,8 @@ function InlineCreate({ onCreated, setErr }: { onCreated: (t: SeriesTarget) => v
       <input value={setName} onChange={(e) => setSetName(e.target.value)} placeholder="Set name (e.g. 2025 Topps)" className={inp} />
       <input value={year} onChange={(e) => setYear(e.target.value)} placeholder="Year" inputMode="numeric" className={inp} />
       <input value={seriesName} onChange={(e) => setSeriesName(e.target.value)} placeholder="Series name (e.g. Base)" className={inp} />
+      <label className="flex min-w-0 flex-col gap-1 sm:col-span-2"><span className="text-xs text-muted">Sport / league</span><LeagueSelect value={org} onChange={setOrg} className={inp} /></label>
+      <label className="flex min-w-0 flex-col gap-1"><span className="text-xs text-muted">Publisher</span><PublisherSelect value={mfr} onChange={setMfr} className={inp} /></label>
       <button onClick={go} disabled={busy || !setName.trim()} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-3">
         {busy ? "Creating…" : "Create set + series → continue"}
       </button>

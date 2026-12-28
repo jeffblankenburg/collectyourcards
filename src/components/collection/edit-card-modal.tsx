@@ -10,6 +10,7 @@ import {
   reorderPhotos, updatePhotoUrl, updateUserCard, type PhotoRow, type UserCardPatch,
 } from "@/lib/collection/mutations";
 import { removeCardPhotoObject, uploadCardPhoto } from "@/lib/collection/storage";
+import { certError } from "@/lib/collection/cert";
 import { ImageEditor } from "./image-editor";
 import type { CompactRow } from "@/lib/collection/index-types";
 
@@ -47,7 +48,10 @@ export function EditCardModal() {
   const close = () => dispatch({ t: "editing", id: null });
 
   async function save() {
-    setSaving(true); setErr(null);
+    setErr(null);
+    const badCert = certError(gid);
+    if (badCert) { setErr(badCert); setOpen((o) => ({ ...o, grading: true })); return; }
+    setSaving(true);
     const agency = ga ? Number(ga) : null;
     const patch: UserCardPatch = {
       random_code: rc.trim() || null,
@@ -168,10 +172,10 @@ export function EditCardModal() {
           </Section>
 
           <Section title="Grading" open={open.grading} onToggle={() => setOpen((o) => ({ ...o, grading: !o.grading }))}>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Agency"><select value={ga} onChange={(e) => setGa(e.target.value)} className={inputCls}><option value="">—</option>{agencies.map((a) => <option key={a.grading_agency_id} value={a.grading_agency_id}>{a.abbreviation}</option>)}</select></Field>
               <Field label="Grade"><input value={grade} inputMode="decimal" onChange={(e) => setGrade(e.target.value)} className={inputCls} /></Field>
-              <Field label="Cert #"><input value={gid} inputMode="numeric" onChange={(e) => setGid(e.target.value)} className={inputCls} /></Field>
+              <Field label="Grading ID (cert #)" className="col-span-2"><input value={gid} inputMode="numeric" onChange={(e) => setGid(e.target.value)} className={inputCls} /></Field>
             </div>
           </Section>
 

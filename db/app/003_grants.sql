@@ -8,6 +8,7 @@ grant usage on schema public to anon, authenticated;
 grant select on
   public.card, public.card_player_team, public.player, public.player_team,
   public.team, public.series, public.set, public.color, public.grading_agency,
+  public.organization, public.manufacturer,
   public.user_card_photo
 to anon, authenticated;
 
